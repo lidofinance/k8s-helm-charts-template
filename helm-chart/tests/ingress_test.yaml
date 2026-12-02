@@ -52,3 +52,56 @@ tests:
       - equal:
           path: spec.tls[0].secretName
           value: test-tls
+
+  - it: renders the generated host and controller TLS for a preview
+    release:
+      namespace: team-test-previews
+    set:
+      global.preview.ingressHost: test-app-123.dev.branch-preview.org
+      global.preview.ingressClassName: nginx-preview
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx-preview
+      - equal:
+          path: spec.rules[0].host
+          value: test-app-123.dev.branch-preview.org
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: test-app
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /test
+      - equal:
+          path: spec.tls[0].hosts
+          value: [test-app-123.dev.branch-preview.org]
+      - notExists:
+          path: spec.tls[0].secretName
+  - it: applies the preview settings only in preview namespaces
+    set:
+      global.preview.ingressHost: test-app-123.dev.branch-preview.org
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: test.local
+      - equal:
+          path: spec.tls[0].secretName
+          value: test-tls
+  - it: leaves disabled ingress disabled in a preview namespace
+    release:
+      namespace: team-test-previews
+    set:
+      global.preview.ingressHost: test-app-123.dev.branch-preview.org
+      ingress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: skips an ingress outside the selected preview component
+    release:
+      namespace: team-test-previews
+    set:
+      global.preview.ingressHost: test-app-123.dev.branch-preview.org
+      global.preview.ingressComponent: another-component
+    asserts:
+      - hasDocuments:
+          count: 0

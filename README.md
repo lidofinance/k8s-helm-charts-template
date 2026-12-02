@@ -245,7 +245,29 @@ Ingress is disabled by default. To enable it:
 3. Optionally configure TLS
 4. Default ingress class: `nginx-internal`
 
+#### Preview ingress
+
+Pass `global.preview.ingressHost` when rendering into a namespace ending in
+`-previews`. The chart uses that host for HTTP routing and TLS, with
+`nginx-preview` as the default class. The preview controller supplies its
+wildcard certificate. Keep one ingress rule with the desired HTTP paths. If the
+parent chart enables multiple ingresses, set `global.preview.ingressComponent`
+to the dependency alias of the ingress to expose in the preview.
+
 ### Containers
+
+For preview namespaces ending in `-previews`, the ApplicationSet can set
+`global.preview.defaultImage` to a full `repository@sha256:…` reference. This
+pins every container to the same image. Set `global.preview.image` in the
+preview values file to override the full reference when it is needed.
+
+For descriptors that supply a tag, the ApplicationSet can instead set
+`global.preview.defaultImageTag` for all containers. The chart keeps each
+configured image repository and applies the same tag to workload, init, and
+CronJob containers. The tag or digest must exist in each repository. Set
+`global.preview.imageTag` in the preview values file to override the default.
+Both fields accept a string tag or a `sha256:<64 lowercase hex characters>`
+digest.
 
 The template supports multiple containers within one Pod. You can set a list of containers under the `containers` value with their own name, image, env, tags, probes, volumes, etc. See values.yaml for examples.
 

@@ -1,4 +1,11 @@
-{{- if .Values.ingress.enabled }}
+{{- $preview := (.Values.global | default dict).preview | default dict }}
+{{- $previewHost := $preview.ingressHost | default "" }}
+{{- $previewIngress := and $previewHost (hasSuffix "-previews" .Release.Namespace) }}
+{{- $component := $preview.ingressComponent | default "" }}
+{{- if and .Values.ingress.enabled (or (not $previewIngress) (not $component) (eq .Chart.Name $component)) }}
+{{- if and $previewIngress (ne (len (.Values.ingress.rules | default list)) 1) }}
+  {{- fail "preview ingress requires exactly one ingress rule" }}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -8,10 +15,10 @@ metadata:
   labels:
     {{- include "specific.labels" . | nindent 4 }}
 spec:
-  ingressClassName: {{ .Values.ingress.ingressClassName }}
+  ingressClassName: {{ if $previewIngress }}{{ $preview.ingressClassName | default "nginx-preview" | quote }}{{ else }}{{ .Values.ingress.ingressClassName }}{{ end }}
   rules:
     {{- range .Values.ingress.rules }}
-    - host: {{ .host | quote }}
+    - host: {{ if $previewIngress }}{{ $previewHost | quote }}{{ else }}{{ .host | quote }}{{ end }}
       http:
         paths:
           {{- range .paths }}
@@ -24,7 +31,11 @@ spec:
                   name: http
           {{- end }}
     {{- end }}
-  {{- if .Values.ingress.tls }}
+  {{- if $previewIngress }}
+  tls:
+    - hosts:
+        - {{ $previewHost | quote }}
+  {{- else if .Values.ingress.tls }}
   tls:
     {{- range .Values.ingress.tls }}
     - hosts:
