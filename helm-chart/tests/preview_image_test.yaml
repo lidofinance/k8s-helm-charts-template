@@ -1,0 +1,70 @@
+suite: Preview image tags
+templates:
+  - templates/deployment.yaml
+  - templates/cronjob.yaml
+values:
+  - ../ci-values.yaml
+release:
+  namespace: team-test-previews
+tests:
+  - it: applies the workflow's exact repository and digest
+    template: templates/deployment.yaml
+    set:
+      global.preview.defaultImage: registry.example/team/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example/team/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: lets the preview overlay override the workflow image
+    template: templates/deployment.yaml
+    set:
+      global.preview.defaultImage: registry.example/team/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      global.preview.image: registry.example/team/app@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example/team/app@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+  - it: applies the preview tag to workload and CronJob images
+    set:
+      global.preview.defaultImageTag: pr-1000
+      initContainers:
+        - name: setup
+          image:
+            name: docker.io/test-init
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/test-image:pr-1000
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: docker.io/test-init:pr-1000
+        template: templates/deployment.yaml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: docker.io/test-image:pr-1000
+        template: templates/cronjob.yaml
+
+  - it: lets the preview values override the generated tag with a digest
+    template: templates/deployment.yaml
+    set:
+      global.preview.defaultImageTag: pr-1000
+      global.preview.imageTag: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/test-image@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: uses normal tags outside preview namespaces
+    template: templates/deployment.yaml
+    release:
+      namespace: team-test
+    set:
+      global.preview.defaultImageTag: pr-1000
+      global.preview.imageTag: pr-1001
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/test-image:v1.3.0
