@@ -218,8 +218,22 @@ defaultEmptyDirSizeLimit: 1Gi
 ingress:
   enabled: false
   ingressClassName: nginx-internal
+  annotations: {}
+  # For a single host that cannot be probed, explain the exception here.
+  # annotations:
+  #   blackbox-skip-reason: "Requires a client certificate."
   rules:
     - host: OVERRIDE-ME  # Replace with your actual host
+      # Required for every nginx-apps host in prod and prod-critical.
+      # blackbox:
+      #   module: http_2xx
+      #   path: /health  # Defaults to /
+      #   interval: 60s
+      #   sensitivity: medium
+      #   severity: normal
+      # Or skip only this host on a multi-host Ingress.
+      # blackbox:
+      #   skipReason: "Requires a client certificate."
       paths:
         - path: /
           pathType: Prefix

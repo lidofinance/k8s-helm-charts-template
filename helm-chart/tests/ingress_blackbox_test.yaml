@@ -1,0 +1,164 @@
+suite: Blackbox coverage for public Ingress hosts
+templates:
+  - templates/ingress.yaml
+values:
+  - ../ci-values.yaml
+release:
+  namespace: team-test
+set:
+  env: prod
+  ingress.ingressClassName: nginx-apps
+tests:
+  - it: renders one HTTPS check per host and records only the explicit exception
+    set:
+      ingress.rules:
+        - host: api.example.org
+          paths: &paths
+            - path: /
+              pathType: Prefix
+          blackbox:
+            module: http_2xx_redir_cookie
+            path: /health
+            interval: 30s
+            sensitivity: high
+            severity: major
+        - host: web.example.org
+          paths: *paths
+          blackbox:
+            module: http_2xx
+        - host: mtls.example.org
+          paths: *paths
+          blackbox:
+            skipReason: Requires a client certificate
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: metadata.annotations.blackbox-skip-reason
+          value: "mtls.example.org: Requires a client certificate"
+        documentIndex: 0
+      - isKind:
+          of: ScrapeConfig
+        documentIndex: 1
+      - equal:
+          path: metadata.namespace
+          value: team-test
+        documentIndex: 1
+      - equal:
+          path: spec.params
+          value:
+            module: [http_2xx_redir_cookie]
+            target: [https://api.example.org/health]
+        documentIndex: 1
+      - equal:
+          path: spec.scrapeInterval
+          value: 30s
+        documentIndex: 1
+      - contains:
+          path: spec.relabelings
+          content:
+            targetLabel: sensitivity
+            replacement: high
+        documentIndex: 1
+      - contains:
+          path: spec.relabelings
+          content:
+            targetLabel: severity
+            replacement: major
+        documentIndex: 1
+      - equal:
+          path: spec.params.target[0]
+          value: https://web.example.org/
+        documentIndex: 2
+
+  - it: rejects a second uncovered host even when the first is monitored
+    set:
+      env: prod-critical
+      ingress.rules:
+        - host: api.example.org
+          paths: *paths
+          blackbox:
+            module: http_2xx
+        - host: new.example.org
+          paths: *paths
+    asserts:
+      - failedTemplate:
+          errorPattern: 'new.example.org: configure ingress.rules'
+
+  - it: preserves a single-host exception on the Ingress without generating a probe
+    set:
+      ingress.annotations.blackbox-skip-reason: Requires a client certificate
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.annotations.blackbox-skip-reason
+          value: Requires a client certificate
+
+  - it: rejects a blank reason
+    set:
+      ingress.annotations.blackbox-skip-reason: "   "
+    asserts:
+      - failedTemplate:
+          errorPattern: 'skip reason must be a non-empty string'
+
+  - it: does not allow an Ingress annotation to exempt additional hosts
+    set:
+      ingress.annotations.blackbox-skip-reason: Requires a client certificate
+      ingress.rules:
+        - host: mtls.example.org
+          paths: *paths
+        - host: new.example.org
+          paths: *paths
+    asserts:
+      - failedTemplate:
+          errorPattern: 'use blackbox.skipReason per host'
+
+  - it: rejects a non-HTTP module
+    set:
+      ingress.rules:
+        - host: api.example.org
+          paths: *paths
+          blackbox:
+            module: tcp_connect
+    asserts:
+      - failedTemplate:
+          errorPattern: 'must be an HTTP module'
+
+  - it: rejects checks with alerting turned off
+    set:
+      ingress.rules:
+        - host: api.example.org
+          paths: *paths
+          blackbox:
+            module: http_2xx
+            sensitivity: none
+    asserts:
+      - failedTemplate:
+          errorPattern: 'blackbox.sensitivity cannot be none'
+
+  - it: rejects a full URL in place of a path
+    set:
+      ingress.rules:
+        - host: api.example.org
+          paths: *paths
+          blackbox:
+            module: http_2xx
+            path: https://other.example.org/
+    asserts:
+      - failedTemplate:
+          errorPattern: 'blackbox.path must be a path'
+
+  - it: leaves non-production Ingresses unchanged
+    set:
+      env: staging
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: leaves internal production Ingresses unchanged
+    set:
+      ingress.ingressClassName: nginx-internal
+    asserts:
+      - hasDocuments:
+          count: 1

@@ -44,6 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
+          helm dependency build helm-chart/ --skip-refresh
           charts=("helm-chart" "alerts" "grafana-dashboards" "alertmanager-routes" "blackbox-checks")
           for chart in "${charts[@]}"; do
             helm lint "${chart}/"
