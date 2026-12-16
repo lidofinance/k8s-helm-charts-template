@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.0.0] - Unreleased
+
+- **Breaking change** — Each enabled `nginx-apps` Ingress host in `prod` and `prod-critical` now requires a Blackbox HTTP check or a documented exception. Missing coverage fails Helm rendering immediately.
+- The app chart bundles `blackbox-checks` and generates a `ScrapeConfig` alongside the Ingress. Update the dependency and the [Ingress values](README.md#blackbox-availability-monitoring) together.
+
 ## [1.12.0] - 09-11-2026
 
 - Added: ServiceMonitor endpoints pass through optional `relabelings` and `metricRelabelings` rules, enabling pod-derived labels such as ClickHouse primary/replica roles and metric filtering.

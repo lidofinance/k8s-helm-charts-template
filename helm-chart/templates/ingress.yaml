@@ -1,4 +1,46 @@
-{{- if .Values.ingress.enabled }}
+{{- $ingress := .Values.ingress }}
+{{- if $ingress.enabled }}
+{{- $annotations := deepCopy ($ingress.annotations | default dict) }}
+{{- $checks := list }}
+{{- if and (eq $ingress.ingressClassName "nginx-apps") (has .Values.env (list "prod" "prod-critical")) }}
+  {{- $skipKey := "blackbox-skip-reason" }}
+  {{- $skipIngress := hasKey $annotations $skipKey }}
+  {{- $reasons := list }}
+  {{- if not $ingress.rules }}
+    {{- fail "nginx-apps: at least one ingress rule with a host is required" }}
+  {{- else if and $skipIngress (gt (len $ingress.rules) 1) }}
+    {{- fail "nginx-apps: use blackbox.skipReason per host on a multi-host Ingress" }}
+  {{- end }}
+  {{- range $rule := $ingress.rules }}
+    {{- $host := required "nginx-apps: ingress.rules[].host is required" $rule.host }}
+    {{- $bb := $rule.blackbox | default dict }}
+    {{- if not (kindIs "map" $bb) }}
+      {{- fail (printf "nginx-apps host %s: blackbox must be a mapping" $host) }}
+    {{- else if and $skipIngress $bb }}
+      {{- fail (printf "nginx-apps host %s: blackbox-skip-reason cannot be combined with blackbox settings" $host) }}
+    {{- else if or $skipIngress (hasKey $bb "skipReason") }}
+      {{- $reason := dig "skipReason" (get $annotations $skipKey) $bb }}
+      {{- if or (not (kindIs "string" $reason)) (empty (trim $reason)) }}
+        {{- fail (printf "nginx-apps host %s: Blackbox skip reason must be a non-empty string" $host) }}
+      {{- else if gt (len $bb) 1 }}
+        {{- fail (printf "nginx-apps host %s: specify either a Blackbox check or a skip reason" $host) }}
+      {{- else if not $skipIngress }}
+        {{- $reasons = append $reasons (printf "%s: %s" $host (trim $reason)) }}
+      {{- end }}
+    {{- else if not $bb }}
+      {{- fail (printf "nginx-apps host %s: configure ingress.rules[].blackbox.module or explain the exception in blackbox.skipReason" $host) }}
+    {{- else }}
+      {{- include "chart.validateIngressCheck" (dict "host" $host "check" $bb) }}
+      {{- $check := omit $bb "path" }}
+      {{- $_ := set $check "name" (printf "http_%s" $host) }}
+      {{- $_ := set $check "target" (printf "https://%s%s" $host ($bb.path | default "/")) }}
+      {{- $checks = append $checks $check }}
+    {{- end }}
+  {{- end }}
+  {{- if $reasons }}
+    {{- $_ := set $annotations $skipKey (join "\n" $reasons) }}
+  {{- end }}
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -7,10 +49,14 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "specific.labels" . | nindent 4 }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
-  ingressClassName: {{ .Values.ingress.ingressClassName }}
+  ingressClassName: {{ $ingress.ingressClassName }}
   rules:
-    {{- range .Values.ingress.rules }}
+    {{- range $ingress.rules }}
     - host: {{ .host | quote }}
       http:
         paths:
@@ -24,9 +70,9 @@ spec:
                   name: http
           {{- end }}
     {{- end }}
-  {{- if .Values.ingress.tls }}
+  {{- if $ingress.tls }}
   tls:
-    {{- range .Values.ingress.tls }}
+    {{- range $ingress.tls }}
     - hosts:
         {{- range .hosts }}
         - {{ . | quote }}
@@ -36,4 +82,8 @@ spec:
       {{- end }}
     {{- end }}
   {{- end }}
+{{- if $checks }}
+---
+{{ include "lido.blackbox.render" (dict "Release" .Release "Values" (dict "env" .Values.env "checks" $checks)) }}
+{{- end }}
 {{- end }}

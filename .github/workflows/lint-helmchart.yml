@@ -51,6 +51,7 @@ jobs:
 
       - name: Run helm lint
         run: |
+          helm dependency build helm-chart/ --skip-refresh
           helm lint helm-chart/
           helm lint alerts/
           helm lint grafana-dashboards/
@@ -160,6 +161,17 @@ jobs:
           helm unittest "${tmp_root}/alertmanager-routes"
           helm unittest "${tmp_root}/grafana-dashboards"
           helm unittest "${tmp_root}/blackbox-checks"
+
+      - name: Verify the packaged app chart includes Blackbox
+        run: |
+          set -euo pipefail
+          dist=$(mktemp -d)
+          helm package helm-chart --destination "$dist"
+          helm template app "$dist"/k8s-helm-charts-template-*.tgz \
+            -f helm-chart/ci-values.yaml --show-only templates/ingress.yaml \
+            --set env=prod --set ingress.ingressClassName=nginx-apps \
+            --set 'ingress.rules[0].blackbox.module=http_2xx' \
+            | grep -Fx 'kind: ScrapeConfig'
 
       - name: Verify ConfigMap checksum changes
         run: |

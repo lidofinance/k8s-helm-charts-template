@@ -5,7 +5,8 @@ tests/
 ci-values.yaml
 
 # General excludes
-*.tgz
+# Keep the packaged Blackbox dependency under charts/.
+/*.tgz
 *.log
 *.bak
 .DS_Store

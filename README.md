@@ -5,6 +5,7 @@ This repository contains a Helm chart template designed specifically for Lido Fi
 Available templates:
 
 - `helm-chart/` for application workloads that teams consume as a dependency in their service charts
+- `blackbox-checks/` for the shared Blackbox `ScrapeConfig` templates used by the app chart and standalone checks
 - `alerts/` for a shared library chart that renders team `PrometheusRule` resources from parent-chart files
 - `grafana-dashboards/` for a shared library chart that renders team Grafana dashboard `ConfigMap`s from parent-chart files
 - `alertmanager-routes/` for a shared library chart that renders team `AlertmanagerConfig` resources (Alertmanager routing) from parent-chart files
@@ -42,9 +43,12 @@ The template includes pre-configured settings for:
 
 1. **Testing**
 
-   - [ ] Run Helm lint:
+   - [ ] Build the local Blackbox dependency before linting, testing or packaging the app chart.
      ```bash
+     helm dependency build helm-chart/ --skip-refresh
      helm lint helm-chart/
+     helm unittest helm-chart/
+     helm lint blackbox-checks/
      helm lint alerts/
      helm lint grafana-dashboards/
      helm lint alertmanager-routes/
@@ -71,6 +75,7 @@ The template includes pre-configured settings for:
    - [ ] Package the chart:
      ```bash
      helm package helm-chart/
+     helm package blackbox-checks/
      helm package alerts/
      helm package grafana-dashboards/
      helm package alertmanager-routes/
@@ -244,6 +249,79 @@ Ingress is disabled by default. To enable it:
 2. Configure your host and paths in the `ingress.rules` section
 3. Optionally configure TLS
 4. Default ingress class: `nginx-internal`
+
+#### Blackbox availability monitoring
+
+Starting with **2.0.0**, every host on an enabled `nginx-apps` Ingress in `prod` or
+`prod-critical` needs an HTTP check or a documented exception. Helm fails the
+render if any host is missing coverage. The chart reads the application's
+`env` value, so set it to the deployment environment under the correct chart
+alias. Other environments and Ingress classes do not generate checks.
+
+Before upgrading, confirm that Blackbox is enabled for your team in the target
+cluster. Update the chart dependency and the affected values files in the same
+PR. The published app chart bundles the Blackbox library.
+
+For example, with the dependency alias `app`, configure the probe alongside its
+Ingress rule in `values-k8s-prod.yaml`.
+
+```yaml
+app:
+  env: prod
+  ingress:
+    enabled: true
+    ingressClassName: nginx-apps
+    rules:
+      - host: api.example.org
+        paths:
+          - path: /
+            pathType: Prefix
+        blackbox:
+          module: http_2xx_redir_cookie
+          path: /health
+          interval: 30s
+          sensitivity: high
+          severity: major
+```
+
+This creates `ScrapeConfig/http-api.example.org` in the release namespace.
+It probes `https://api.example.org/health`. Choose an HTTP module available on
+the sensors and a path that indicates application health.
+
+| Field | Allowed values | Default |
+| --- | --- | --- |
+| `module` | HTTP module, e.g. `http_2xx` | Required |
+| `path` | Path starting with `/` | `/` |
+| `interval` | `30s` through `60s` | `60s` |
+| `sensitivity` | `low`, `medium`, `high` | `medium` |
+| `severity` | `warning`, `minor`, `normal`, `major`, `critical` | `normal` |
+
+**Exceptions.** On a single-host Ingress, omit the check and set
+`ingress.annotations.blackbox-skip-reason` to a non-blank explanation.
+On a multi-host Ingress, set `blackbox.skipReason` on each exempt rule.
+The chart records the host and reason in the same Ingress annotation.
+Every other rule still requires a check.
+
+```yaml
+# One entry in ingress.rules
+- host: mtls.example.org
+  paths:
+    - path: /
+      pathType: Prefix
+  blackbox:
+    skipReason: "Requires a client certificate unavailable to the sensors."
+```
+
+**Verification and removal.** Run `helm dependency build` and `helm template`
+on the team chart with the target values file. Verify the generated target and,
+after Argo CD sync, check the host in the **Blackbox Probes** dashboard. A host
+rename updates the generated check. Removing the rule or disabling the Ingress
+removes the check from the rendered manifests. Verify that Argo CD prunes the
+old resource. To keep the host without monitoring, document an exception.
+
+Keep unrelated checks in the standalone team chart. If it already owns a
+`ScrapeConfig` with the same name and namespace, coordinate a handover before
+syncing the application so two Argo CD applications never own the same resource.
 
 ### Containers
 
