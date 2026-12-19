@@ -5,7 +5,7 @@
 - Added: an app will be also published under every domain from infra lists
   in `global.cluster.injectedDomains`, in a form of `<name>-<namespace>.<domain>`,
   a separate `<name>-injected` Ingress (class `nginx-apps`).
-  It needs an enabled Service with an `http` port. Without the value,
+  It needs `ingress.enabled` and an enabled Service with an `http` port. Without the value,
   the rendered output is unchanged.
   If injectedDomains is empty, it should produce same configuration as 1.12.0
 

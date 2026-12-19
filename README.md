@@ -252,8 +252,8 @@ It sets them in `global.cluster.injectedDomains`. Teams can ignore this setting.
 If Injected Domain list is set (in the cluster), the chart then renders
 a separate Ingress `<name>-injected` with the host `<name>-<namespace>.<domain>` for each domain.
 It routes `/` to the `http` port of the app's Service.
-It renders only when the Service is enabled and has a port named `http`.
-The `ingress` values above do not affect it.
+It renders only when the app's own `ingress` is enabled and its Service is enabled with a port named `http`, so apps that are not public stay private.
+Other `ingress` values do not affect it.
 The `<name>-<namespace>` part must fit in 63 characters, or the render fails.
 
 ### Containers

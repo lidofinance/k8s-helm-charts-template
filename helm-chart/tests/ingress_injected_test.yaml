@@ -18,6 +18,16 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+  - it: should not render if the app's own ingress is disabled
+    set:
+      global:
+        cluster:
+          injectedDomains: [apps.example.org]
+      ingress:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
   - it: should not render if service is disabled
     set:
       global:

@@ -1,10 +1,10 @@
-{{- /* Hosts under infra-provided domains (global.cluster.injectedDomains), one per domain. */ -}}
+{{- /* Hosts under infra-provided domains (global.cluster.injectedDomains), one per domain, for apps with their own Ingress enabled. */ -}}
 {{- $domains := dig "cluster" "injectedDomains" list (.Values.global | default dict) }}
 {{- $hasHttp := false }}
 {{- range .Values.service.ports }}
 {{- if eq .name "http" }}{{ $hasHttp = true }}{{ end }}
 {{- end }}
-{{- if and $domains .Values.service.enabled $hasHttp }}
+{{- if and $domains .Values.ingress.enabled .Values.service.enabled $hasHttp }}
 {{- $label := printf "%s-%s" .Values.name .Release.Namespace }}
 {{- if gt (len $label) 63 }}
 {{- fail (printf "injected ingress host label %q is %d characters, the DNS limit is 63" $label (len $label)) }}
