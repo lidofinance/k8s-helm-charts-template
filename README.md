@@ -245,6 +245,17 @@ Ingress is disabled by default. To enable it:
 3. Optionally configure TLS
 4. Default ingress class: `nginx-internal`
 
+### Injected hosts
+
+Infra can publish every app under some extra domains, such as the a canary domain.
+It sets them in `global.cluster.injectedDomains`. Teams can ignore this setting.
+If Injected Domain list is set (in the cluster), the chart then renders
+a separate Ingress `<name>-injected` with the host `<name>-<namespace>.<domain>` for each domain.
+It routes `/` to the `http` port of the app's Service.
+It renders only when the Service is enabled and has a port named `http`.
+The `ingress` values above do not affect it.
+The `<name>-<namespace>` part must fit in 63 characters, or the render fails.
+
 ### Containers
 
 The template supports multiple containers within one Pod. You can set a list of containers under the `containers` value with their own name, image, env, tags, probes, volumes, etc. See values.yaml for examples.

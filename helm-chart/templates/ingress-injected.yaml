@@ -1,0 +1,41 @@
+{{- /* Hosts under infra-provided domains (global.cluster.injectedDomains), one per domain. */ -}}
+{{- $domains := dig "cluster" "injectedDomains" list (.Values.global | default dict) }}
+{{- $hasHttp := false }}
+{{- range .Values.service.ports }}
+{{- if eq .name "http" }}{{ $hasHttp = true }}{{ end }}
+{{- end }}
+{{- if and $domains .Values.service.enabled $hasHttp }}
+{{- $label := printf "%s-%s" .Values.name .Release.Namespace }}
+{{- if gt (len $label) 63 }}
+{{- fail (printf "injected ingress host label %q is %d characters, the DNS limit is 63" $label (len $label)) }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Values.name }}-injected
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "specific.labels" . | nindent 4 }}
+spec:
+  ingressClassName: nginx-apps
+  rules:
+    {{- range $domains }}
+    - host: {{ printf "%s.%s" $label . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $.Values.name }}
+                port:
+                  name: http
+    {{- end }}
+  # The NGINX Inc controller serves its wildcard certificate only for Ingresses with a tls block.
+  tls:
+    - hosts:
+        {{- range $domains }}
+        - {{ printf "%s.%s" $label . | quote }}
+        {{- end }}
+{{- end }}
