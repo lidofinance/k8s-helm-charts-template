@@ -7,7 +7,7 @@
   a separate `<name>-injected` Ingress (class `nginx-apps`).
   It needs `ingress.enabled` and an enabled Service with an `http` port. Without the value,
   the rendered output is unchanged.
-  If injectedDomains is empty, it should produce same configuration as 1.12.0
+  If injectedDomains is empty, it should produce same configuration as 1.12.0.
 
 ## [1.12.0] - 09-11-2026
 
