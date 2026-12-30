@@ -1,0 +1,108 @@
+suite: Test injected Ingress template with CI Values
+templates:
+  - templates/ingress-injected.yaml
+values:
+  - ../ci-values.yaml
+release:
+  namespace: test-namespace
+tests:
+  - it: should not render without global values
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: should not render with an empty domain list
+    set:
+      global:
+        cluster:
+          injectedDomains: []
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: should not render if the app's own ingress is disabled
+    set:
+      global:
+        cluster:
+          injectedDomains: [apps.example.org]
+      ingress:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: should not render if service is disabled
+    set:
+      global:
+        cluster:
+          injectedDomains: [apps.example.org]
+      service:
+        enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: should not render without an http service port
+    set:
+      global:
+        cluster:
+          injectedDomains: [apps.example.org]
+      service:
+        ports:
+          - name: metrics
+            port: 9100
+            targetPort: 9100
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: should render one host per injected domain
+    set:
+      global:
+        cluster:
+          injectedDomains: [apps.example.org, canary.example.org]
+    asserts:
+      - isKind:
+          of: Ingress
+      # ─────────────── metadata ───────────────
+      - equal:
+          path: metadata.name
+          value: test-app-injected
+      - equal:
+          path: metadata.namespace
+          value: test-namespace
+      - equal:
+          path: metadata.labels.app
+          value: test-app
+      # ─────────────── spec ───────────────
+      - equal:
+          path: spec.ingressClassName
+          value: nginx-apps
+      - equal:
+          path: spec.rules[0].host
+          value: test-app-test-namespace.apps.example.org
+      - equal:
+          path: spec.rules[1].host
+          value: test-app-test-namespace.canary.example.org
+      - equal:
+          path: spec.rules[1].http.paths
+          value:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: test-app
+                  port:
+                    name: http
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - test-app-test-namespace.apps.example.org
+                - test-app-test-namespace.canary.example.org
+      - notExists:
+          path: spec.tls[0].secretName
+  - it: should fail if the host label is longer than 63 characters
+    set:
+      name: an-application-name-that-is-long-enough-to-break-the-label
+      global:
+        cluster:
+          injectedDomains: [apps.example.org]
+    asserts:
+      - failedTemplate:
+          errorPattern: "the DNS limit is 63"
